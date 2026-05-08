@@ -1,0 +1,276 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_blue_plus/flutter_blue_plus.dart';
+import 'l10n.dart';
+
+void main() {
+  runApp(SmartGloveApp());
+}
+
+class SmartGloveApp extends StatefulWidget {
+  @override
+  State<SmartGloveApp> createState() => _SmartGloveAppState();
+}
+
+class _SmartGloveAppState extends State<SmartGloveApp> {
+  bool isDarkMode = false;
+  bool isSoundOn = true;
+  Locale _locale = Locale('en');
+  String btStatus = 'Checking...';
+
+  @override
+  void initState() {
+    super.initState();
+    FlutterBluePlus.adapterState.listen((state) {
+      String status;
+      switch (state) {
+        case BluetoothAdapterState.on:
+          status = 'connected';
+          break;
+        case BluetoothAdapterState.off:
+          status = 'disconnected';
+          break;
+        case BluetoothAdapterState.unavailable:
+          status = 'unavailable';
+          break;
+        case BluetoothAdapterState.unauthorized:
+          status = 'unauthorized';
+          break;
+        case BluetoothAdapterState.turningOn:
+          status = 'turning_on';
+          break;
+        case BluetoothAdapterState.turningOff:
+          status = 'turning_off';
+          break;
+        default:
+          status = 'unknown';
+      }
+
+      if (mounted) {
+        setState(() {
+          btStatus = status;
+        });
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      locale: _locale,
+      supportedLocales: const [Locale('en'), Locale('ar')],
+      localizationsDelegates: const [
+        AppLocalizationsDelegate(),
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      debugShowCheckedModeBanner: false,
+      theme: isDarkMode
+          ? ThemeData.dark(useMaterial3: true)
+          : ThemeData.light(useMaterial3: true).copyWith(
+              scaffoldBackgroundColor: Color(0xFFF4F6F8),
+              colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal),
+              textTheme:
+                  ThemeData.light().textTheme.apply(fontFamily: 'Cairo'),
+            ),
+      home: HomePage(
+        isDarkMode: isDarkMode,
+        onToggleTheme: () => setState(() => isDarkMode = !isDarkMode),
+        isSoundOn: isSoundOn,
+        onToggleSound: () => setState(() => isSoundOn = !isSoundOn),
+        currentLocale: _locale,
+        onLanguageChange: (langCode) {
+          setState(() {
+            _locale = Locale(langCode);
+          });
+        },
+        btStatusKey: btStatus,
+      ),
+    );
+  }
+}
+
+class HomePage extends StatelessWidget {
+  final bool isDarkMode;
+  final VoidCallback onToggleTheme;
+  final bool isSoundOn;
+  final VoidCallback onToggleSound;
+  final Locale currentLocale;
+  final Function(String langCode) onLanguageChange;
+  final String btStatusKey;
+
+  const HomePage({
+    required this.isDarkMode,
+    required this.onToggleTheme,
+    required this.isSoundOn,
+    required this.onToggleSound,
+    required this.currentLocale,
+    required this.onLanguageChange,
+    required this.btStatusKey,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final tr = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.teal,
+        title: Text(tr.get('app_title'),
+            style: TextStyle(fontSize:30,color: Colors.white)),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: Icon(Icons.settings, color: Colors.white),
+            onPressed: () {
+              showModalBottomSheet(
+                context: context,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+                ),
+                builder: (context) {
+                  return Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(tr.get('settings'),
+                            style: TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.bold)),
+                        Divider(height: 20),
+                        ListTile(
+                          leading: Icon(Icons.language),
+                          title: Text(tr.get('change_language')),
+                          trailing: DropdownButton<String>(
+                            value: currentLocale.languageCode,
+                            items: [
+                              DropdownMenuItem(
+                                  value: 'en', child: Text("English")),
+                              DropdownMenuItem(
+                                  value: 'ar', child: Text("العربية")),
+                            ],
+                            onChanged: (val) {
+                              if (val != null) onLanguageChange(val);
+                            },
+                          ),
+                        ),
+                        ListTile(
+                          leading: Icon(Icons.brightness_6),
+                          title: Text(tr.get('theme_mode')),
+                          trailing:
+                              Switch(value: isDarkMode, onChanged: (_) => onToggleTheme()),
+                        ),
+                        ListTile(
+                          leading: Icon(Icons.volume_up),
+                          title: Text(tr.get('sound_output')),
+                          trailing:
+                              Switch(value: isSoundOn, onChanged: (_) => onToggleSound()),
+                        ),
+                        ListTile(
+                          leading: Icon(Icons.delete_outline),
+                          title: Text(tr.get('clear_gestures')),
+                          onTap: () {
+                            Navigator.pop(context);
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(
+                                      '🧹 ${tr.get('clear_gestures')} - mock action!')),
+                            );
+                          },
+                        ),
+                        ListTile(
+                          leading: Icon(Icons.info_outline),
+                          title: Text(tr.get('about_app')),
+                          onTap: () {
+                            Navigator.pop(context);
+                            showAboutDialog(
+                              context: context,
+                              applicationName: tr.get('app_title'),
+                              applicationVersion: '1.0.0',
+                              applicationIcon: Icon(Icons.handshake,
+                                  size: 40, color: Colors.teal),
+                              children: [
+                                SizedBox(height: 10),
+                                Text(
+                                    '🧤 ${tr.get('app_title')} helps people communicate using hand gestures converted into speech and text.'),
+                              ],
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              );
+            },
+          )
+        ],
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr.get('welcome'),
+                style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.teal.shade700)),
+            SizedBox(height: 16),
+            Card(
+              elevation: 3,
+              shape:
+                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              color:
+                  isDarkMode ? Theme.of(context).cardColor : Colors.teal.shade50,
+              child: ListTile(
+                leading: Icon(Icons.bluetooth, color: Colors.teal),
+                title: Text(tr.get('bluetooth_status')),
+                subtitle: Text(tr.get(btStatusKey)),
+              ),
+            ),
+            SizedBox(height: 16),
+            Card(
+              elevation: 3,
+              shape:
+                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              color:
+                  isDarkMode ? Theme.of(context).cardColor : Colors.teal.shade50,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(tr.get('detected_gesture'),
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
+                    SizedBox(height: 10),
+                    Text(tr.get('no_gesture'),
+                        style: TextStyle(
+                            fontSize: 22, color: Colors.teal.shade800)),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(height: 30),
+            Center(
+              child: FilledButton.icon(
+                icon: Icon(Icons.save_alt),
+                label: Text(tr.get('record_new')),
+                onPressed: () {},
+                style: ButtonStyle(
+                  backgroundColor: MaterialStateProperty.all(Colors.teal),
+                  foregroundColor: MaterialStateProperty.all(Colors.white),
+                  padding: MaterialStateProperty.all(
+                      EdgeInsets.symmetric(horizontal: 32, vertical: 14)),
+                  shape: MaterialStateProperty.all(RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12))),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
