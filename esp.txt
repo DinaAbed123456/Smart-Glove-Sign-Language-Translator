@@ -1,0 +1,146 @@
+#include <Wire.h>
+#include <MPU6050.h>
+#include <BluetoothSerial.h>
+
+BluetoothSerial SerialBT;
+MPU6050 mpu;
+
+const int flexPins[5] = {34, 35, 32, 33, 25};
+
+int flexReadings[5];
+float accel[3];
+float gyro[3];
+
+struct Gesture {
+  String code;
+  int flexMin[5];
+  int flexMax[5];
+  float accelMin[3];
+  float accelMax[3];
+  float gyroMin[3];
+  float gyroMax[3];
+};
+
+//  عدّل هذا الجزء بناءً على الإشارات التي دونتها
+Gesture gestures[] = {
+  {
+    "00001", // شكراً
+    {3050, 2900, 3170, 2710, 2850}, {3150, 2960, 3200, 2740, 2870},
+    {-7500, -14600, -800}, {-7500, -14000, -400},
+    {-400, 120, -40}, {-100, 290, 200}
+  },
+  {
+    "00010", // دكتور
+    {3600, 3310, 3700, 3050, 2750}, {3700, 3340, 3800, 3150, 2850},
+    {900, -14500, 7200}, {1300, -14200, 7900},
+    {-400, -150, -200}, {-10, 350, 100}
+  },
+  {
+    "00011", // العيون
+    {3470, 2850, 3640, 3040, 3000}, {3500, 2900, 3670, 3120, 3040},
+    {4500, -15400, -40}, {4900, -15100, 90},
+    {-300, -200, -200}, {-20, 300, 90}
+  },
+  {
+    "00100", // الألم
+    {3400, 3500, 3500, 3120, 3000}, {3700, 3560, 3800, 3150, 3200},
+    {450, -16100, -2450}, {850, -15000, -2200},
+    {-550, 1, -10}, {-10, 570, 100}
+  },
+  {
+    "00101", // كثير
+    {3500, 30200, 3600, 3270, 2820}, {3700, 3035, 3900, 3320, 2860},
+    {1800, -14500, 7300}, {2600, -13000, 8100},
+    {-500, 20, -150}, {-2, 400, 150}
+  },
+  {
+    "00110", // اليوم
+    {3450, 2900, 3600, 3210, 2900}, {3900, 2990, 4200, 3290, 2950},
+    {5400, 8200, 12300}, {6600, 9400, 12900},
+    {-1000, 2, -300}, {50, 400, -170}
+  },
+  {
+    "00111", // مكان
+    {3100, 3200, 3360, 2600, 2770}, {3400, 3200, 3460, 2690, 2820},
+    {1100, 9500, 12300}, {2100, 10500, 13700},
+    {-600, -100, -100}, {-50, 400, 150}
+  },
+  {
+    "01000", // أين
+    {3100, 2970, 3500, 2800, 2800}, {3570, 3000, 3590, 2900, 2900},
+    {1960, -14150, -8330}, {2550, -13990, -8000},
+    {-300, 160, -110}, {-110, 520, 185}
+  },
+  {
+    "01001", // لو سمحت
+    {3410, 2900, 3620, 3100, 2950}, {3480, 2990, 3650, 3140, 2980},
+    {-400, -13900, -9200}, {10, -13500, -8600},
+    {-400, 200, -70}, {-20, 750, 200}
+  },
+  {
+    "01010", // أشعر
+    {300, 2900, 3100, 2650, 2750}, {3600, 3000, 3600, 3000, 2990},
+    {1160, -8100, 7600}, {1880, -7600, 8400},
+    {-4800, 100, -60}, {90, 270, 90}
+  }
+};
+void setup() {
+  Serial.begin(115200);
+  SerialBT.begin("SSSD-ESP32");
+  Wire.begin();
+  mpu.initialize();
+  if (!mpu.testConnection()) {
+    Serial.println("MPU6050 not connected!");
+    while (1);
+  }
+  Serial.println("Ready");
+}
+
+void loop() {
+  readSensors();
+
+  String code = detectGesture();
+  if (code != "") {
+    Serial.println("Detected: " + code);
+    SerialBT.println(code);
+    delay(1000);  // لمنع التكرار السريع
+  }
+
+  delay(200);  // سرعة التحديث
+}
+
+void readSensors() {
+  for (int i = 0; i < 5; i++) {
+    flexReadings[i] = analogRead(flexPins[i]);
+  }
+
+  mpu.getAcceleration(&accel[0], &accel[1], &accel[2]);
+  mpu.getRotation(&gyro[0], &gyro[1], &gyro[2]);
+
+  for (int i = 0; i < 3; i++) {
+    accel[i] /= 16384.0;
+    gyro[i] /= 131.0;
+  }
+}
+
+String detectGesture() {
+  for (int i = 0; i < sizeof(gestures) / sizeof(Gesture); i++) {
+    bool match = true;
+
+    for (int j = 0; j < 5 && match; j++) {
+      if (flexReadings[j] < gestures[i].flexMin[j] || flexReadings[j] > gestures[i].flexMax[j])
+        match = false;
+    }
+
+    for (int j = 0; j < 3 && match; j++) {
+      if (accel[j] < gestures[i].accelMin[j] || accel[j] > gestures[i].accelMax[j])
+        match = false;
+      if (gyro[j] < gestures[i].gyroMin[j] || gyro[j] > gestures[i].gyroMax[j])
+        match = false;
+    }
+
+    if (match) return gestures[i].code;
+  }
+
+  return "";
+}
